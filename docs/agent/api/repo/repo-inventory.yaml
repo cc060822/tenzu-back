@@ -1,0 +1,84 @@
+schema_version: "1.0"
+artifact: repo_inventory
+artifact_id: "repo:tenzu-back"
+scope:
+  id: "scope:tenzu-back"
+  kind: "repo"
+  source: null
+  docs_path: "docs/agent/api/repo"
+status: "current"
+evidence_mode: "observed"
+last_validated: "2026-12-09"
+owners:
+  primary: "team"
+  source_of_truth: true
+depends_on:
+  artifacts: []
+  scopes: []
+  contracts: []
+evidence:
+  - id: "ev:repo-root"
+    kind: "file"
+    path: "src"
+    symbol: null
+    command: null
+    observation: "Tenzu backend is a Django project; application packages live under src/ (users, auth, projects, workspaces, stories, workflows, tests)."
+    confidence: "high"
+  - id: "ev:test-command"
+    kind: "command"
+    path: null
+    symbol: null
+    command: "task test -- tests/users/test_serializers.py"
+    observation: "INSTALL.md documents a Docker-based dev environment and a task test command."
+    confidence: "medium"
+  - id: "ev:docker-install"
+    kind: "file"
+    path: "INSTALL.md"
+    symbol: null
+    command: null
+    observation: "Local test execution requires Docker and the buildrun/docker/docker-compose/dev-env task setup."
+    confidence: "high"
+unknowns:
+  - "Exact CI command used by the course fork is not verified in this environment."
+project:
+  name: "tenzu-back"
+  language: "Python"
+  framework: "Django + Django Ninja"
+  license: "AGPL-3.0"
+  baseline_commit: "5d545f9"
+directories:
+  - path: "src/users"
+    purpose: "User model, API validators, and serializers."
+  - path: "src/auth"
+    purpose: "Authentication API and social-provider schemas."
+  - path: "src/base/serializers"
+    purpose: "Shared Pydantic/ninja BaseSchema and fields."
+  - path: "src/tests/users"
+    purpose: "User-related pytest tests."
+entry_points:
+  - path: "src/manage.py"
+    kind: "django-management"
+    description: "Django management entry point."
+commands:
+  - id: "command:test.users.serializers"
+    run: "task test -- tests/users/test_serializers.py"
+    cwd: "buildrun/docker/docker-compose/dev-env"
+    description: "Run the existing user serializer tests in the Docker dev environment."
+    status: "planned"
+  - id: "command:test.users.contracts"
+    run: "task test -- tests/users/test_serializers.py tests/users/test_user_serialization_contracts.py"
+    cwd: "buildrun/docker/docker-compose/dev-env"
+    description: "Run existing and new user serialization contract tests."
+    status: "planned"
+external_boundaries:
+  - name: "PostgreSQL"
+    kind: "database"
+    notes: "Provided by the Docker dev environment."
+  - name: "Docker"
+    kind: "runtime"
+    notes: "Required by INSTALL.md for the dev environment and tests."
+configs:
+  - path: "buildrun/docker/tenzu/requirements/devel.txt"
+    purpose: "Development and test dependencies."
+  - path: "buildrun/docker/docker-compose/dev-env/Taskfile.yml"
+    purpose: "Task definitions for init, up, test, and shell."

@@ -1,0 +1,143 @@
+schema_version: "1.0"
+artifact: contracts
+artifact_id: "contract:users-auth-serialization"
+scope:
+  id: "scope:tenzu-back"
+  kind: "repo"
+  source: null
+  docs_path: "docs/agent/api/repo"
+status: "partial"
+evidence_mode: "observed"
+last_validated: "2026-12-09"
+owners:
+  primary: "team"
+  source_of_truth: true
+depends_on:
+  artifacts:
+    - "repo:tenzu-back"
+    - "repo:tenzu-back/architecture"
+  scopes: []
+  contracts: []
+evidence:
+  - id: "ev:users-nested"
+    kind: "file"
+    path: "src/users/serializers/nested.py"
+    symbol: "UserNestedSerializer"
+    command: null
+    observation: "Fields are id (UUIDB64), username, full_name, color, email, avatar (inherited)."
+    confidence: "high"
+  - id: "ev:users-self"
+    kind: "file"
+    path: "src/users/serializers/__init__.py"
+    symbol: "UserSerializer"
+    command: null
+    observation: "Adds lang and auto_save_message_is_read to the nested user shape."
+    confidence: "high"
+  - id: "ev:users-avatar"
+    kind: "file"
+    path: "src/users/serializers/mixins.py"
+    symbol: "UserAvatarBaseSerializer"
+    command: null
+    observation: "resolve_avatar returns an absolute URL or the original empty value."
+    confidence: "high"
+  - id: "ev:auth-config"
+    kind: "file"
+    path: "src/auth/serializers.py"
+    symbol: "AuthConfigSerializer"
+    command: null
+    observation: "socialaccount.providers[] entries expose id, name, and optional client_id."
+    confidence: "high"
+unknowns:
+  - "Whether every API consumer is allowed to receive user email is a product/privacy decision; this contract records the current behavior, not the policy."
+contracts:
+  - id: "contract:users.nested-user"
+    kind: "serialization"
+    summary: "UserNestedSerializer exposes exactly the public user summary fields and never exposes credential or permission internals."
+    owner: "src/users/serializers/nested.py"
+    consumers:
+      - "projects.memberships API"
+      - "workspaces.memberships API"
+      - "project invitations API"
+    compatibility: "Adding an optional field is backward compatible; removing or renaming a field is breaking and requires a contract update."
+    failure_semantics: "Invalid email raises pydantic.ValidationError; the API layer maps validation errors to 422."
+    security_notes: "email is PII. password, is_superuser, is_staff, last_login, and token/session fields must never be serialized."
+    observability_notes: null
+    fields:
+      - name: "id"
+        type: "UUIDB64"
+        required: true
+        sensitive: false
+      - name: "username"
+        type: "string"
+        required: true
+        sensitive: false
+      - name: "full_name"
+        type: "string"
+        required: true
+        sensitive: false
+        alias: "fullName"
+      - name: "color"
+        type: "integer"
+        required: true
+        sensitive: false
+      - name: "email"
+        type: "EmailStr"
+        required: true
+        sensitive: true
+        alias: "email"
+      - name: "avatar"
+        type: "FileField | null"
+        required: false
+        sensitive: false
+    forbidden_fields:
+      - "password"
+      - "is_superuser"
+      - "is_staff"
+      - "last_login"
+      - "groups"
+      - "user_permissions"
+  - id: "contract:users.self-user"
+    kind: "serialization"
+    summary: "UserSerializer extends the nested user shape with language and message-read preference fields."
+    owner: "src/users/serializers/__init__.py"
+    consumers:
+      - "users.me API"
+    compatibility: "The nested shape must remain a superset; preference fields are additive."
+    failure_semantics: "A lang value is lower-cased by constr(to_lower=True); an invalid bool raises ValidationError."
+    security_notes: "Same PII and forbidden-field rules as users.nested-user."
+    observability_notes: null
+    extends: "contract:users.nested-user"
+    fields:
+      - name: "lang"
+        type: "string (lower-case)"
+        required: true
+        sensitive: false
+      - name: "auto_save_message_is_read"
+        type: "boolean"
+        required: true
+        sensitive: false
+        alias: "autoSaveMessageIsRead"
+  - id: "contract:auth.config"
+    kind: "serialization"
+    summary: "AuthConfigSerializer exposes the configured social providers without leaking client secrets."
+    owner: "src/auth/serializers.py"
+    consumers:
+      - "auth.config API"
+      - "login page configuration"
+    compatibility: "Adding a provider field is additive; removing provider id/name is breaking."
+    failure_semantics: "A missing id or name raises ValidationError; client_id defaults to null."
+    security_notes: "client_id is public; client_secret must never be added to this schema."
+    observability_notes: null
+    fields:
+      - name: "socialaccount.providers[].id"
+        type: "string"
+        required: true
+        sensitive: false
+      - name: "socialaccount.providers[].name"
+        type: "string"
+        required: true
+        sensitive: false
+      - name: "socialaccount.providers[].client_id"
+        type: "string | null"
+        required: false
+        sensitive: false
