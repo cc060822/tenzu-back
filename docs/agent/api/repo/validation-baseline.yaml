@@ -1,0 +1,81 @@
+schema_version: "1.0"
+artifact: validation_baseline
+artifact_id: "repo:tenzu-back/validation-baseline"
+scope:
+  id: "scope:tenzu-back"
+  kind: "repo"
+  source: null
+  docs_path: "docs/agent/api/repo"
+status: "planned"
+evidence_mode: "planned"
+last_validated: null
+owners:
+  primary: "team"
+  source_of_truth: true
+depends_on:
+  artifacts:
+    - "repo:tenzu-back"
+    - "repo:tenzu-back/architecture"
+    - "contract:users-auth-serialization"
+  scopes: []
+  contracts:
+    - "contract:users.nested-user"
+    - "contract:users.self-user"
+    - "contract:auth.config"
+evidence:
+  - id: "ev:test-command"
+    kind: "command"
+    path: null
+    symbol: null
+    command: "task test -- tests/users/test_serializers.py"
+    observation: "Documented test entry point in the Docker dev environment."
+    confidence: "medium"
+  - id: "ev:docker-install"
+    kind: "file"
+    path: "INSTALL.md"
+    symbol: null
+    command: null
+    observation: "Docker and go-task are prerequisites for the dev environment."
+    confidence: "high"
+  - id: "ev:users-tests"
+    kind: "file"
+    path: "src/tests/users/test_serializers.py"
+    symbol: null
+    command: null
+    observation: "Baseline suite currently contains only the two avatar tests."
+    confidence: "high"
+unknowns:
+  - "Baseline runtime, pass count, and wall-clock duration must be filled after running in Docker."
+commands:
+  - id: "command:test.users.serializers"
+    run: "task test -- tests/users/test_serializers.py"
+    cwd: "buildrun/docker/docker-compose/dev-env"
+    description: "Baseline: existing user serializer tests only."
+    status: "planned"
+    expected: "2 passed"
+  - id: "command:test.users.contracts"
+    run: "task test -- tests/users/test_serializers.py tests/users/test_user_serialization_contracts.py"
+    cwd: "buildrun/docker/docker-compose/dev-env"
+    description: "Baseline plus the new serialization contract tests."
+    status: "planned"
+    expected: "2 existing + 8 contract tests passed"
+  - id: "command:snapshot.serialization"
+    run: "python scripts/serialization_snapshot.py --out /tmp/serialization-before.json"
+    cwd: "."
+    description: "Capture a deterministic JSON snapshot of user/auth serializer output."
+    status: "planned"
+  - id: "command:validate.structured-docs"
+    run: "/validate-structured-docs"
+    cwd: "."
+    description: "Validate the YAML artifacts against the pi schemas and code references."
+    status: "planned"
+blockers:
+  - id: "blocker:docker-dev-env"
+    description: "The analysis environment has no Docker daemon, so the baseline could not be executed here."
+    impact: "Verification baseline evidence is missing until the team runs it in the Docker dev environment."
+    mitigation: "Follow INSTALL.md, run task init-app, then run the commands above and archive the logs."
+recommended_order:
+  - "command:test.users.serializers"
+  - "command:test.users.contracts"
+  - "command:snapshot.serialization"
+  - "command:validate.structured-docs"

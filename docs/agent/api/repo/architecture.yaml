@@ -1,0 +1,112 @@
+schema_version: "1.0"
+artifact: architecture
+artifact_id: "repo:tenzu-back/architecture"
+scope:
+  id: "scope:tenzu-back"
+  kind: "repo"
+  source: null
+  docs_path: "docs/agent/api/repo"
+status: "current"
+evidence_mode: "observed"
+last_validated: "2026-12-09"
+owners:
+  primary: "team"
+  source_of_truth: true
+depends_on:
+  artifacts:
+    - "repo:tenzu-back"
+  scopes: []
+  contracts:
+    - "contract:users.nested-user"
+    - "contract:users.self-user"
+    - "contract:auth.config"
+evidence:
+  - id: "ev:users-nested"
+    kind: "file"
+    path: "src/users/serializers/nested.py"
+    symbol: "UserNestedSerializer"
+    command: null
+    observation: "UserNestedSerializer extends UserAvatarBaseSerializer with id, username, full_name, color, email."
+    confidence: "high"
+  - id: "ev:users-self"
+    kind: "file"
+    path: "src/users/serializers/__init__.py"
+    symbol: "UserSerializer"
+    command: null
+    observation: "UserSerializer extends UserNestedSerializer with lang and auto_save_message_is_read."
+    confidence: "high"
+  - id: "ev:users-avatar"
+    kind: "file"
+    path: "src/users/serializers/mixins.py"
+    symbol: "UserAvatarBaseSerializer"
+    command: null
+    observation: "Avatar URL is resolved by resolve_avatar for BaseSchema, dict, and model inputs."
+    confidence: "high"
+  - id: "ev:auth-config"
+    kind: "file"
+    path: "src/auth/serializers.py"
+    symbol: "AuthConfigSerializer"
+    command: null
+    observation: "AuthConfigSerializer nests SocialProvider records and exposes optional client_id."
+    confidence: "high"
+unknowns:
+  - "Full component graph for projects/workspaces consumers is not reconstructed in this scoped pass."
+architecture:
+  style: "Django modular monolith with layered API -> serializer -> service modules"
+  style_rationale: "Each Django app owns its models, API validators, and serializers; pydantic BaseSchema is the boundary between ORM objects and JSON responses."
+  alternatives_considered:
+    - "Microservices split by domain was not chosen; the repository is a single Django deployment."
+    - "DRF serializers were not used in the inspected modules; the code uses Django Ninja + pydantic schemas."
+  boundaries:
+    - "users.serializers owns user response shapes."
+    - "auth.serializers owns authentication configuration shapes."
+    - "base.serializers owns shared alias/field behavior (camelCase, BaseSchema)."
+  reliability_expectations:
+    availability_target: null
+    degradation_strategy: null
+    recovery_strategy: null
+    backup_or_failover: null
+  observability_expectations:
+    logs: null
+    metrics: null
+    traces: null
+    alerts: null
+  security_assumptions:
+    - "Email is PII and must be treated as sensitive in API responses."
+    - "Password, is_superuser, is_staff, and session/token internals must never appear in user serialization output."
+components:
+  - id: "component:users.serializers"
+    paths:
+      - "src/users/serializers"
+    responsibility: "Serialize user profile, avatar URL, preferences, and delete-info payloads."
+    depends_on:
+      - "component:base.serializers"
+  - id: "component:auth.serializers"
+    paths:
+      - "src/auth/serializers.py"
+    responsibility: "Serialize social provider configuration and auth error payloads."
+    depends_on:
+      - "component:base.serializers"
+  - id: "component:base.serializers"
+    paths:
+      - "src/base/serializers"
+    responsibility: "Shared BaseSchema, camelCase alias generator, UUIDB64 and FileField types."
+    depends_on: []
+dependency_direction:
+  component:users.serializers:
+    - "component:base.serializers"
+    - "component:projects.serializers"
+    - "component:workspaces.serializers"
+  component:auth.serializers:
+    - "component:base.serializers"
+  component:base.serializers: []
+execution_flows:
+  - id: "flow:user-response"
+    description: "ORM User -> UserNestedSerializer/UserSerializer -> camelCase JSON response."
+    steps:
+      - "model_validate(user)"
+      - "resolve_avatar(obj)"
+      - "model_dump(by_alias=True)"
+side_effect_boundaries:
+  - "Serializer resolution must not write to the database."
+  - "Avatar URL generation reads settings.BACKEND_URL and cached file metadata only."

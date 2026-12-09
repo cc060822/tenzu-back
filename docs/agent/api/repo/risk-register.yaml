@@ -1,0 +1,134 @@
+schema_version: "1.0"
+artifact: risk_register
+artifact_id: "risk:users-auth-serialization"
+scope:
+  id: "scope:tenzu-back"
+  kind: "repo"
+  source: null
+  docs_path: "docs/agent/api/repo"
+status: "current"
+evidence_mode: "observed"
+last_validated: "2026-12-09"
+owners:
+  primary: "team"
+  source_of_truth: true
+depends_on:
+  artifacts:
+    - "repo:tenzu-back"
+    - "repo:tenzu-back/architecture"
+    - "contract:users-auth-serialization"
+  scopes: []
+  contracts:
+    - "contract:users.nested-user"
+    - "contract:users.self-user"
+    - "contract:auth.config"
+evidence:
+  - id: "ev:users-tests"
+    kind: "file"
+    path: "src/tests/users/test_serializers.py"
+    symbol: null
+    command: null
+    observation: "Only two tests exist, both for avatar URL resolution; no field-whitelist or PII tests."
+    confidence: "high"
+  - id: "ev:users-nested"
+    kind: "file"
+    path: "src/users/serializers/nested.py"
+    symbol: "UserNestedSerializer"
+    command: null
+    observation: "Serializes email alongside username and avatar."
+    confidence: "high"
+  - id: "ev:users-avatar"
+    kind: "file"
+    path: "src/users/serializers/mixins.py"
+    symbol: "UserAvatarBaseSerializer"
+    command: null
+    observation: "Avatar URL is generated from settings.BACKEND_URL and file metadata."
+    confidence: "high"
+  - id: "ev:auth-config"
+    kind: "file"
+    path: "src/auth/serializers.py"
+    symbol: "AuthConfigSerializer"
+    command: null
+    observation: "Provider config is exposed to the frontend; client_id optional."
+    confidence: "high"
+  - id: "ev:test-command"
+    kind: "command"
+    path: null
+    symbol: null
+    command: "task test -- tests/users/test_serializers.py"
+    observation: "The documented test command requires the Docker dev environment."
+    confidence: "medium"
+unknowns:
+  - "Consumer-by-consumer privacy policy for email is not documented in the repository."
+risks:
+  - id: "risk:users.email-exposure"
+    title: "User email is serialized by a shared nested serializer without an explicit privacy contract test."
+    severity: "high"
+    confidence: "high"
+    status: "open"
+    evidence_refs:
+      - "ev:users-nested"
+      - "ev:users-tests"
+    affected_refs:
+      - "contract:users.nested-user"
+    recommended_action: "Add an exact-field contract test and document email as sensitive; split a public user summary if some consumers must not receive email."
+    mitigation_refs:
+      - "test:test_user_nested_serializer_exact_field_contract"
+    test_refs:
+      - "src/tests/users/test_user_serialization_contracts.py"
+  - id: "risk:users.credential-leak"
+    title: "A future serializer change could add password, is_superuser, or is_staff to API output without failing tests."
+    severity: "critical"
+    confidence: "medium"
+    status: "open"
+    evidence_refs:
+      - "ev:users-tests"
+      - "ev:users-nested"
+    affected_refs:
+      - "contract:users.nested-user"
+      - "contract:users.self-user"
+    recommended_action: "Assert a forbidden-field set in the contract test; review any new serializer field against the contract."
+    mitigation_refs:
+      - "test:test_user_nested_serializer_forbidden_fields"
+    test_refs:
+      - "src/tests/users/test_user_serialization_contracts.py"
+  - id: "risk:users.avatar-url-regression"
+    title: "Avatar URL can regress from absolute to relative or lose the None behavior during refactoring."
+    severity: "medium"
+    confidence: "medium"
+    status: "open"
+    evidence_refs:
+      - "ev:users-avatar"
+      - "ev:users-tests"
+    affected_refs:
+      - "contract:users.nested-user"
+    recommended_action: "Keep the existing absolute-URL and None tests and add camelCase alias assertions."
+    mitigation_refs:
+      - "test:test_user_avatar_url_contract"
+      - "test:test_user_avatar_none_contract"
+    test_refs:
+      - "src/tests/users/test_user_serialization_contracts.py"
+  - id: "risk:auth.provider-shape"
+    title: "AuthConfigSerializer provider shape is untested; adding client_secret or changing nullability could leak or break the login page."
+    severity: "medium"
+    confidence: "medium"
+    status: "open"
+    evidence_refs:
+      - "ev:auth-config"
+    affected_refs:
+      - "contract:auth.config"
+    recommended_action: "Add a contract test for provider id/name/client_id and forbid client_secret."
+    mitigation_refs:
+      - "test:test_auth_config_contract"
+    test_refs:
+      - "src/tests/users/test_user_serialization_contracts.py"
+  - id: "risk:tests.baseline-unavailable"
+    title: "The Docker-based test baseline may be unavailable in the student environment, blocking evidence collection."
+    severity: "medium"
+    confidence: "high"
+    status: "open"
+    evidence_refs:
+      - "ev:test-command"
+    affected_refs:
+      - "repo:tenzu-back/validation-baseline"
+    recommended_action: "Resolve the Docker dev environment in week 2 before making any change; capture the baseline log."
